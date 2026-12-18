@@ -86,9 +86,13 @@ or `.slnx`. OpenDevelop's project binding uses the same GUID.
 
 ## Status
 
-Not published to nuget.org yet: for now OpenDevelop ships the SDK inside its TypeScript add-in and resolves
-`Sdk="OpenDevelop.Node.Sdk"` itself, so a `.nodeproj` builds inside OpenDevelop only. Publishing later lets
-command-line builds write `Sdk="OpenDevelop.Node.Sdk/<version>"` or pin it in `global.json` `msbuild-sdks`.
+Published to lextudio's GitHub Packages only, not to nuget.org. `.github/workflows/publish.yml` tests and packs every
+change under `src/` or `tests/` pushed to `master` (and on request) as `OpenDevelop.Node.Sdk`
+`0.1.0-preview.<run>.<attempt>`; pull requests are tested and packed but not published. OpenDevelop restores a
+pinned version (`OpenDevelopNodeSdkVersion` in its `Directory.Packages.props`), ships it in its TypeScript add-in and
+resolves `Sdk="OpenDevelop.Node.Sdk"` itself, so a `.nodeproj` builds inside OpenDevelop. A command-line build can use
+the package through a feed that has it: `Sdk="OpenDevelop.Node.Sdk/<version>"`, or the version in `global.json`
+`msbuild-sdks`.
 
 ## Tests
 

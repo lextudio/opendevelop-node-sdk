@@ -1,0 +1,87 @@
+name: Publish
+
+# Tests the SDK and publishes it as the OpenDevelop.Node.Sdk package to lextudio's GitHub Packages, which OpenDevelop
+# restores at a pinned version (OpenDevelopNodeSdkVersion in its Directory.Packages.props) and ships in its TypeScript
+# add-in. After a run, move that pin to the version this workflow printed.
+#
+# The package id is the SDK's name, so that NuGet's SDK resolver finds Sdk="OpenDevelop.Node.Sdk/<version>" once a
+# feed carries it.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    # Only a change to what the package or its tests contain publishes a new version; editing this workflow does not.
+    paths:
+      - 'src/**'
+      - 'tests/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test-and-pack:
+    name: Test and pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: '1'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      PACKAGE_VERSION: 0.1.0-preview.${{ github.run_number }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test --project tests/OpenDevelop.Node.Sdk.Tests -c Release
+      - name: Pack
+        run: dotnet pack src/OpenDevelop.Node.Sdk/OpenDevelop.Node.Sdk.csproj -c Release -o artifacts/packages -p:Version="$PACKAGE_VERSION"
+      - name: Check the package
+        shell: bash
+        run: |
+          set -euo pipefail
+          package="artifacts/packages/OpenDevelop.Node.Sdk.$PACKAGE_VERSION.nupkg"
+          test -f "$package"
+          unzip -l "$package" | grep -q ' Sdk/Sdk.props$'
+          unzip -l "$package" | grep -q ' Sdk/Sdk.targets$'
+          echo "### OpenDevelop.Node.Sdk $PACKAGE_VERSION" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package
+          path: artifacts/packages/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    name: Publish to GitHub Packages
+    needs: test-and-pack
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: packages
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Push the package
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for package in packages/*.nupkg; do
+            echo "Pushing $package"
+            dotnet nuget push "$package" --source https://nuget.pkg.github.com/lextudio/index.json --api-key "$GITHUB_TOKEN" --skip-duplicate
+          done
+          echo "Pin OpenDevelopNodeSdkVersion to $(basename packages/*.nupkg .nupkg | sed 's/^OpenDevelop\.Node\.Sdk\.//')" >> "$GITHUB_STEP_SUMMARY"
