@@ -8,7 +8,10 @@
     <OpenDevelopNodeSdk>true</OpenDevelopNodeSdk>
     <!-- The solution's project type GUID for .nodeproj (dotnet sln add reads it). -->
     <DefaultProjectTypeGuid Condition="'$(DefaultProjectTypeGuid)' == ''">{3DE54B07-0B80-49DB-AA9F-D3A7E376647A}</DefaultProjectTypeGuid>
+    <!-- An IDE offers a project with an executable output as a startup project; F5 starts StartupCommand. -->
+    <OutputType Condition="'$(OutputType)' == ''">Exe</OutputType>
     <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Platform Condition="'$(Platform)' == ''">AnyCPU</Platform>
     <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)' == ''">obj/</BaseIntermediateOutputPath>
     <IntermediateOutputPath Condition="'$(IntermediateOutputPath)' == ''">$(BaseIntermediateOutputPath)$(Configuration)/</IntermediateOutputPath>
     <BuildOutputFolder Condition="'$(BuildOutputFolder)' == ''">dist</BuildOutputFolder>

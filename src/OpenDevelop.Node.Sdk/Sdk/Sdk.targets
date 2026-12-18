@@ -158,6 +158,8 @@
     </ItemGroup>
   </Target>
   <Target Name="GetTargetPath" Returns="" />
+  <!-- An IDE asks every project for its references (ReferencePath, Analyzer); this one has none. -->
+  <Target Name="ResolveReferences" />
   <Target Name="GetNativeManifest" Returns="" />
   <Target Name="GetCopyToOutputDirectoryItems" Returns="" />
   <Target Name="GetCopyToPublishDirectoryItems" Returns="" />

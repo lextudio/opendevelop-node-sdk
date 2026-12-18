@@ -236,7 +236,7 @@ public sealed class NodeSdkTests : IDisposable
 	{
 		string project = CreateProject();
 
-		var properties = Properties(project, "NodePackageManager", "BuildCommand", "StartupCommand", "CleanCommand", "TestCommand", "DefaultProjectTypeGuid");
+		var properties = Properties(project, "NodePackageManager", "BuildCommand", "StartupCommand", "CleanCommand", "TestCommand", "DefaultProjectTypeGuid", "OutputType");
 
 		Assert.Equal("npm", properties["NodePackageManager"]);
 		Assert.Equal("npm run build", properties["BuildCommand"]);
@@ -245,6 +245,8 @@ public sealed class NodeSdkTests : IDisposable
 		Assert.Equal("npm run clean", properties["CleanCommand"]);
 		Assert.Equal("", properties["TestCommand"]);
 		Assert.Equal("{3DE54B07-0B80-49DB-AA9F-D3A7E376647A}", properties["DefaultProjectTypeGuid"]);
+		// An IDE offers only executable projects as startup projects.
+		Assert.Equal("Exe", properties["OutputType"]);
 	}
 
 	[Fact]
@@ -348,6 +350,9 @@ public sealed class NodeSdkTests : IDisposable
 		AssertSucceeded(restore);
 		// A project NuGet cannot restore would be reported as NU1503.
 		Assert.DoesNotContain("NU1503", restore.Output);
+
+		// The IDE resolves every project's references; this one has none and must not fail.
+		AssertSucceeded(Dotnet("msbuild", client, "-t:ResolveReferences", "-v:m"));
 
 		var build = Build(server);
 		AssertSucceeded(build);
