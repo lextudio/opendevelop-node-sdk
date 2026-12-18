@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/OpenDevelop.Node.Sdk/OpenDevelop.Node.Sdk.csproj" />
+  <Project Path="tests/OpenDevelop.Node.Sdk.Tests/OpenDevelop.Node.Sdk.Tests.csproj" />
+</Solution>

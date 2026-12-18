@@ -1,0 +1,164 @@
+<Project DefaultTargets="Build">
+  <!-- OpenDevelop.Node.Sdk targets. This file deliberately does not import Microsoft.Common.targets: with it NuGet
+       restore would treat the project as a .NET project without a target framework. It defines only the targets a
+       build, a solution and a referencing project (ProjectReference with ReferenceOutputAssembly="false") call. -->
+
+  <!-- package.json, read with property functions: MSBuild cannot parse JSON, and a task assembly or an inline task
+       would cost more than a strict pattern over the "scripts" object, whose values are always strings. -->
+  <PropertyGroup>
+    <_NodePackageJsonPath>$(MSBuildProjectDirectory)/package.json</_NodePackageJsonPath>
+    <_NodePackageJson Condition="Exists('$(_NodePackageJsonPath)')">$([System.IO.File]::ReadAllText('$(_NodePackageJsonPath)'))</_NodePackageJson>
+    <!-- "scripts": { then any number of "name": "command", pairs, then the quote that opens the wanted name. -->
+    <_NodeScriptsPrefix>"scripts"\s*:\s*\{(?:\s*"(?:[^"\\]|\\.)*"\s*:\s*"(?:[^"\\]|\\.)*"\s*,)*\s*"</_NodeScriptsPrefix>
+    <_NodeHasBuildScript>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '$(_NodeScriptsPrefix)build"\s*:'))</_NodeHasBuildScript>
+    <_NodeHasCompileScript>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '$(_NodeScriptsPrefix)compile"\s*:'))</_NodeHasCompileScript>
+    <_NodeHasCleanScript>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '$(_NodeScriptsPrefix)clean"\s*:'))</_NodeHasCleanScript>
+    <_NodeHasTestScript>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '$(_NodeScriptsPrefix)test"\s*:'))</_NodeHasTestScript>
+    <_NodeHasStartScript>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '$(_NodeScriptsPrefix)start"\s*:'))</_NodeHasStartScript>
+    <_NodeHasDevScript>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '$(_NodeScriptsPrefix)dev"\s*:'))</_NodeHasDevScript>
+    <_NodeHasServerScript>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '$(_NodeScriptsPrefix)server"\s*:'))</_NodeHasServerScript>
+  </PropertyGroup>
+
+  <!-- The package manager: package.json's "packageManager" field, then the lock file, else npm. -->
+  <PropertyGroup Condition="'$(NodePackageManager)' == ''">
+    <NodePackageManager Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '&quot;packageManager&quot;\s*:\s*&quot;pnpm@'))">pnpm</NodePackageManager>
+    <NodePackageManager Condition="'$(NodePackageManager)' == '' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '&quot;packageManager&quot;\s*:\s*&quot;yarn@'))">yarn</NodePackageManager>
+    <NodePackageManager Condition="'$(NodePackageManager)' == '' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '&quot;packageManager&quot;\s*:\s*&quot;bun@'))">bun</NodePackageManager>
+    <NodePackageManager Condition="'$(NodePackageManager)' == '' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(_NodePackageJson)', '&quot;packageManager&quot;\s*:\s*&quot;npm@'))">npm</NodePackageManager>
+    <NodePackageManager Condition="'$(NodePackageManager)' == '' And Exists('$(MSBuildProjectDirectory)/pnpm-lock.yaml')">pnpm</NodePackageManager>
+    <NodePackageManager Condition="'$(NodePackageManager)' == '' And Exists('$(MSBuildProjectDirectory)/yarn.lock')">yarn</NodePackageManager>
+    <NodePackageManager Condition="'$(NodePackageManager)' == '' And (Exists('$(MSBuildProjectDirectory)/bun.lock') Or Exists('$(MSBuildProjectDirectory)/bun.lockb'))">bun</NodePackageManager>
+    <NodePackageManager Condition="'$(NodePackageManager)' == ''">npm</NodePackageManager>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <ShouldRunNpmInstall Condition="'$(ShouldRunNpmInstall)' == ''">true</ShouldRunNpmInstall>
+    <ShouldRunBuildScript Condition="'$(ShouldRunBuildScript)' == ''">true</ShouldRunBuildScript>
+    <NodeInstallCommand Condition="'$(NodeInstallCommand)' == ''">$(NodePackageManager) install</NodeInstallCommand>
+    <BuildCommand Condition="'$(BuildCommand)' == '' And '$(_NodeHasBuildScript)' == 'true'">$(NodePackageManager) run build</BuildCommand>
+    <BuildCommand Condition="'$(BuildCommand)' == '' And '$(_NodeHasCompileScript)' == 'true'">$(NodePackageManager) run compile</BuildCommand>
+    <CleanCommand Condition="'$(CleanCommand)' == '' And '$(_NodeHasCleanScript)' == 'true'">$(NodePackageManager) run clean</CleanCommand>
+    <TestCommand Condition="'$(TestCommand)' == '' And '$(_NodeHasTestScript)' == 'true'">$(NodePackageManager) run test</TestCommand>
+    <StartupCommand Condition="'$(StartupCommand)' == '' And '$(_NodeHasStartScript)' == 'true'">$(NodePackageManager) run start</StartupCommand>
+    <StartupCommand Condition="'$(StartupCommand)' == '' And '$(_NodeHasDevScript)' == 'true'">$(NodePackageManager) run dev</StartupCommand>
+    <StartupCommand Condition="'$(StartupCommand)' == '' And '$(_NodeHasServerScript)' == 'true'">$(NodePackageManager) run server</StartupCommand>
+    <PublishCommand Condition="'$(PublishCommand)' == ''">$(BuildCommand)</PublishCommand>
+    <PublishDir Condition="'$(PublishDir)' == ''">$(MSBuildProjectDirectory)/bin/publish/</PublishDir>
+
+    <_NodeOutputFolder>$([MSBuild]::EnsureTrailingSlash('$([System.IO.Path]::GetFullPath('$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(BuildOutputFolder)'))'))'))</_NodeOutputFolder>
+    <!-- Only a folder strictly inside the project may be deleted by Clean. -->
+    <_NodeOutputFolderIsInside>false</_NodeOutputFolderIsInside>
+    <_NodeProjectFolder>$([MSBuild]::EnsureTrailingSlash('$(MSBuildProjectDirectory)'))</_NodeProjectFolder>
+    <_NodeOutputFolderIsInside Condition="'$(BuildOutputFolder)' != '' And $(_NodeOutputFolder.StartsWith('$(_NodeProjectFolder)')) And '$(_NodeOutputFolder)' != '$(_NodeProjectFolder)'">true</_NodeOutputFolderIsInside>
+    <!-- Excluded from the items only when it is a folder strictly inside the project: an empty value would be "/**". -->
+    <_NodeOutputExclude Condition="'$(_NodeOutputFolderIsInside)' == 'true'">$(_NodeOutputFolder)**</_NodeOutputExclude>
+    <_NodeInstallStamp>$(IntermediateOutputPath)node-install.stamp</_NodeInstallStamp>
+    <_NodeBuildStamp>$(IntermediateOutputPath)node-build.stamp</_NodeBuildStamp>
+    <!-- PATH for every command: NodeToolsPath first, escaped because ';' separates EnvironmentVariables entries. -->
+    <_NodePath>$(PATH)</_NodePath>
+    <_NodePath Condition="'$(NodeToolsPath)' != ''">$(NodeToolsPath)$([System.IO.Path]::PathSeparator)$(PATH)</_NodePath>
+    <_NodeEnvironment>PATH=$([MSBuild]::Escape('$(_NodePath)'))</_NodeEnvironment>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(EnableDefaultNodeItems)' == 'true'">
+    <None Include="**/*"
+          Exclude="$(MSBuildProjectFile);*.user;node_modules/**;**/node_modules/**;bin/**;obj/**;$(BaseIntermediateOutputPath)**;$(_NodeOutputExclude);.git/**;.vs/**;.idea/**;**/.DS_Store" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- A wildcard only matches files that exist, so absent lock files drop out. -->
+    <_NodeInstallInput Include="package.jso?;package-lock.jso?;npm-shrinkwrap.jso?;pnpm-lock.yam?;yarn.loc?;bun.loc?;bun.lock?" />
+  </ItemGroup>
+
+  <!-- One clear error, naming NodeToolsPath, when the package manager cannot be started. -->
+  <Target Name="_NodeCheckPackageManager">
+    <Exec Command="$(NodePackageManager) --version" WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(_NodeEnvironment)"
+          IgnoreExitCode="true" EchoOff="true" StandardOutputImportance="low" StandardErrorImportance="low" IgnoreStandardErrorWarningFormat="true">
+      <Output TaskParameter="ExitCode" PropertyName="_NodePackageManagerExitCode" />
+    </Exec>
+    <Error Condition="'$(_NodePackageManagerExitCode)' != '0'"
+           Code="ODNODE001"
+           Text="'$(NodePackageManager)' could not be started (exit code $(_NodePackageManagerExitCode)). Install Node.js and $(NodePackageManager), or set NodeToolsPath to the folder that contains it$(_NodeToolsPathNote)." />
+  </Target>
+
+  <PropertyGroup>
+    <_NodeToolsPathNote Condition="'$(NodeToolsPath)' != ''"> (now '$(NodeToolsPath)')</_NodeToolsPathNote>
+  </PropertyGroup>
+
+  <!-- A missing node_modules or output folder makes the matching step run whatever its stamp says. -->
+  <Target Name="_NodeInvalidateStamps">
+    <Delete Files="$(_NodeInstallStamp)" Condition="!Exists('$(MSBuildProjectDirectory)/node_modules')" />
+    <Delete Files="$(_NodeBuildStamp)" Condition="'$(BuildOutputFolder)' != '' And !Exists('$(_NodeOutputFolder)')" />
+  </Target>
+
+  <Target Name="NodeInstall"
+          Condition="'$(ShouldRunNpmInstall)' == 'true' And Exists('$(_NodePackageJsonPath)')"
+          DependsOnTargets="_NodeInvalidateStamps;_NodeCheckPackageManager"
+          Inputs="@(_NodeInstallInput)"
+          Outputs="$(_NodeInstallStamp)">
+    <Exec Command="$(NodeInstallCommand)" WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(_NodeEnvironment)" />
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Touch Files="$(_NodeInstallStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <ItemGroup>
+    <_NodeBuildInput Include="@(None)" />
+    <_NodeBuildInput Include="$(MSBuildProjectFullPath)" />
+  </ItemGroup>
+
+  <Target Name="NodeBuild"
+          Condition="'$(ShouldRunBuildScript)' == 'true' And '$(BuildCommand)' != ''"
+          DependsOnTargets="_NodeInvalidateStamps;_NodeCheckPackageManager"
+          Inputs="@(_NodeBuildInput);$(_NodeInstallStamp)"
+          Outputs="$(_NodeBuildStamp)">
+    <Exec Command="$(BuildCommand)" WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(_NodeEnvironment)" />
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <Touch Files="$(_NodeBuildStamp)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="Build" DependsOnTargets="NodeInstall;NodeBuild" Returns="" />
+
+  <Target Name="Clean">
+    <Exec Condition="'$(CleanCommand)' != '' And Exists('$(MSBuildProjectDirectory)/node_modules')"
+          Command="$(CleanCommand)" WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(_NodeEnvironment)" />
+    <RemoveDir Condition="'$(_NodeOutputFolderIsInside)' == 'true'" Directories="$(_NodeOutputFolder)" />
+    <Delete Files="$(_NodeBuildStamp)" />
+  </Target>
+
+  <Target Name="Rebuild" DependsOnTargets="Clean;Build" Returns="" />
+
+  <!-- Nothing to restore through NuGet; Build installs the packages. `dotnet build` still calls Restore. A solution
+       restore asks every project _IsProjectRestoreSupported and warns (NU1503) about one that does not answer, then asks
+       the supported ones for their restore graph entry: this project answers that it is supported and has no entry. -->
+  <Target Name="Restore" />
+  <Target Name="_IsProjectRestoreSupported" Returns="$(MSBuildProjectFullPath)" />
+  <Target Name="_GenerateRestoreGraphProjectEntry" />
+  <Target Name="_GenerateProjectRestoreGraph" />
+
+  <Target Name="Test" DependsOnTargets="NodeInstall" Condition="'$(TestCommand)' != ''">
+    <Exec Command="$(TestCommand)" WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(_NodeEnvironment)" />
+  </Target>
+
+  <Target Name="Publish" DependsOnTargets="NodeInstall">
+    <Exec Condition="'$(PublishCommand)' != '' And '$(PublishCommand)' != '$(BuildCommand)'"
+          Command="$(PublishCommand)" WorkingDirectory="$(MSBuildProjectDirectory)" EnvironmentVariables="$(_NodeEnvironment)" />
+    <CallTarget Condition="'$(PublishCommand)' == '$(BuildCommand)'" Targets="NodeBuild" />
+    <ItemGroup>
+      <_NodePublishFile Include="$(_NodeOutputFolder)**/*" Condition="'$(_NodeOutputFolderIsInside)' == 'true'" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_NodePublishFile)" DestinationFiles="@(_NodePublishFile->'$(PublishDir)%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- The ProjectReference protocol a referencing .NET project calls. The project has no assembly and no target
+       framework (GetTargetFrameworks answers like a legacy project), so a reference to it needs
+       ReferenceOutputAssembly="false"; it only orders the builds. -->
+  <Target Name="GetTargetFrameworks" Returns="@(_NodeThisProject)">
+    <ItemGroup>
+      <_NodeThisProject Include="$(MSBuildProjectFullPath)" TargetFrameworks="" HasSingleTargetFramework="true" IsRidAgnostic="true" />
+    </ItemGroup>
+  </Target>
+  <Target Name="GetTargetPath" Returns="" />
+  <Target Name="GetNativeManifest" Returns="" />
+  <Target Name="GetCopyToOutputDirectoryItems" Returns="" />
+  <Target Name="GetCopyToPublishDirectoryItems" Returns="" />
+</Project>

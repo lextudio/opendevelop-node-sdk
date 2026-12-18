@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Packs the MSBuild SDK (Sdk/Sdk.props, Sdk/Sdk.targets); there is no assembly. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <PackageId>OpenDevelop.Node.Sdk</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <PackageType>MSBuildSdk</PackageType>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <NoBuild>true</NoBuild>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128</NoWarn>
+    <Authors>LeXtudio Inc.</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>MSBuild SDK for Node projects (.nodeproj): npm, pnpm, yarn or bun projects in a .NET solution, built and cleaned through MSBuild.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="Sdk/**" Pack="true" PackagePath="Sdk/" />
+  </ItemGroup>
+</Project>

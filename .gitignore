@@ -1,0 +1,6 @@
+bin/
+obj/
+artifacts/
+.vs/
+.DS_Store
+tmp/

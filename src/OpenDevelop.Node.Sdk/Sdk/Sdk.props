@@ -1,0 +1,17 @@
+<Project DefaultTargets="Build">
+  <!-- OpenDevelop.Node.Sdk: a project built with Node tooling (npm, pnpm, yarn or bun), such as a Vite front end or an
+       Express server, as a .nodeproj that sits in a solution next to .NET projects. See README.md.
+
+       The property names are the ones Microsoft documents for the .esproj (StartupCommand, BuildCommand, ...), so an
+       .esproj moves over by renaming it and changing its Sdk attribute. The implementation is this SDK's own. -->
+  <PropertyGroup>
+    <OpenDevelopNodeSdk>true</OpenDevelopNodeSdk>
+    <!-- The solution's project type GUID for .nodeproj (dotnet sln add reads it). -->
+    <DefaultProjectTypeGuid Condition="'$(DefaultProjectTypeGuid)' == ''">{3DE54B07-0B80-49DB-AA9F-D3A7E376647A}</DefaultProjectTypeGuid>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)' == ''">obj/</BaseIntermediateOutputPath>
+    <IntermediateOutputPath Condition="'$(IntermediateOutputPath)' == ''">$(BaseIntermediateOutputPath)$(Configuration)/</IntermediateOutputPath>
+    <BuildOutputFolder Condition="'$(BuildOutputFolder)' == ''">dist</BuildOutputFolder>
+    <EnableDefaultNodeItems Condition="'$(EnableDefaultNodeItems)' == ''">true</EnableDefaultNodeItems>
+  </PropertyGroup>
+</Project>
